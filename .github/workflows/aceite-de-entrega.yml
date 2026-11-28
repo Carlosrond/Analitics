@@ -1,0 +1,23 @@
+name: Aceite da entrega
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: aceite-entrega-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  aceite:
+    name: Conferir evidências da PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Testar o verificador
+        run: python3 -m unittest discover -s .claude/skills/aceite-de-entrega/scripts -p 'test_*.py'
+      - name: Conferir a descrição contra o diff
+        run: python3 .claude/skills/aceite-de-entrega/scripts/aceite.py
