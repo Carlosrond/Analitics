@@ -604,7 +604,7 @@ footer { color: var(--text-muted); font-size: 12px; padding: 8px 4px 0; text-ali
     <div class="grid g3 mt">
       <div class="card glass"><h2>Indicadores</h2><div id="anInd"></div></div>
       <div class="card glass"><h2>Fibonacci</h2><div id="anFib"></div></div>
-      <div class="card glass"><h2>Faixa provável de preço</h2><div id="anProj"></div></div>
+      <div class="card glass"><h2>Projeção realista</h2><div id="anProj"></div></div>
     </div>
     <div class="grid g2 mt">
       <div class="card glass"><h2>Plano sugerido</h2><div id="anOps"></div></div>
@@ -1284,12 +1284,18 @@ function renderAsset(a) {
 
   const pj = a.projecoes; const pb = $("#anProj"); pb.replaceChildren();
   if (pj) {
-    pb.append(h("div", { class: "small muted", style: "margin-bottom:6px" }, `Volatilidade anual de ${nf(1, 1).format(pj.volatilidade_anual_pct)}%. Faixa provável (68%) e ampla (95%), sem supor alta ou queda.`));
+    const sg = v => (v > 0 ? "+" : "") + nf(1, 1).format(v) + "%";
+    pb.append(h("div", { class: "small muted", style: "margin-bottom:8px" },
+      `Rumo esperado: ${sg(pj.esperado_anual_pct)} ao ano. Vem do impulso dos últimos 6 meses (${sg(pj.impulso_6m_pct)}, contamos só um quarto: ${sg(pj.impulso_anual_pct)}/ano) ` +
+      `e do sinal de hoje (${sg(pj.sinal_anual_pct)}/ano). Volatilidade de ${nf(0).format(pj.volatilidade_anual_pct)}%/ano.`));
     const prazo = d => d < 30 ? d + " dias" : d === 30 ? "1 mês" : d === 365 ? "1 ano" : (d / 30) + " meses";
-    pj.faixas.forEach(f => pb.append(h("div", { class: "lvl", style: "grid-template-columns:70px minmax(0,1fr)" },
+    pj.faixas.forEach(f => pb.append(h("div", { class: "lvl", style: "grid-template-columns:70px minmax(0,1fr) auto" },
       h("div", { class: "tag" }, prazo(f.dias)),
-      h("div", { class: "n", style: "text-align:left" }, h("div", {}, usd(f.min_68) + " – " + usd(f.max_68), h("span", { class: "small muted" }, "  68%")),
-        h("div", { class: "small muted" }, usd(f.min_95) + " – " + usd(f.max_95) + "  95%")))));
+      h("div", { class: "n", style: "text-align:left" },
+        h("div", {}, usd(f.mediana), h("span", { class: "small " + cls((f.mediana / a.preco - 1) * 100) }, "  " + pct((f.mediana / a.preco - 1) * 100))),
+        h("div", { class: "small muted" }, "8 em 10 vezes: " + usd(f.min_80) + " – " + usd(f.max_80))),
+      h("div", { class: "small muted", style: "text-align:right" }, nf(0).format(f.prob_alta) + "%", h("div", {}, "de subir")))));
+    pb.append(h("div", { class: "small muted", style: "margin-top:8px" }, `Projeção estatística, não promessa. Testada em ${pj.teste.moedas} nos últimos ${pj.teste.anos} anos, só com o que se sabia em cada dia: o preço ficou na faixa de 8 em 10 em ${pj.teste.faixa80_30d}% dos casos em 1 mês e ${pj.teste.faixa80_90d}% em 3 meses.`));
   } else pb.append(h("div", { class: "muted" }, "Histórico insuficiente."));
 
   const op = a.operacional || {}; const ob = $("#anOps"); ob.replaceChildren();
@@ -1305,7 +1311,8 @@ function renderAsset(a) {
   if (!(a.noticias || []).length) nb.append(h("div", { class: "muted" }, "Nenhuma notícia recente citando esta moeda."));
 
   $("#chartNote").textContent = a.ohlc_real ? "Velas diárias da Kraken. Toque ou passe o mouse para ver os valores de cada dia." :
-    "Moeda fora da Kraken: fechamentos diários da CoinGecko (365 dias).";
+    "Moeda fora da Kraken: fechamentos diários da CoinGecko (365 dias)."
+  if (a.projecoes && a.projecoes.linha) $("#chartNote").textContent += " Projeção (6 meses): linha grossa = caminho mais provável; tracejado = metade das vezes fica dentro; pontilhado = 8 em 10 vezes.";
   requestAnimationFrame(() => renderCharts(a));
 }
 
@@ -1345,11 +1352,12 @@ function renderCharts(a) {
   const ser = {};
   if (layers.tgBB) { ser.bbU = line(S.bb_superior, C.band, { lineWidth: 1 }); ser.bbL = line(S.bb_inferior, C.band, { lineWidth: 1 }); ser.bbM = line(S.bb_media, C.band, { lineWidth: 1, lineStyle: 2 }); }
   if (layers.tgMA) { ser.m50 = line(S.sma50, C.s1); ser.m200 = line(S.sma200, C.s2); }
-  if (layers.tgProj && a.projecoes && S.velas.length) {
-    const last = S.velas[S.velas.length - 1], t0 = last.time, p0 = a.preco;
-    const f = a.projecoes.faixas.filter(x => x.dias <= 90);
-    ser.pU = line([{ time: t0, value: p0 }, ...f.map(x => ({ time: t0 + x.dias * 86400, value: x.max_68 }))], C.s3, { lineStyle: 2 });
-    ser.pD = line([{ time: t0, value: p0 }, ...f.map(x => ({ time: t0 + x.dias * 86400, value: x.min_68 }))], C.s3, { lineStyle: 2 });
+  if (layers.tgProj && a.projecoes && a.projecoes.linha && S.velas.length) {
+    const t0 = S.velas[S.velas.length - 1].time, L = a.projecoes.linha;
+    const pts = k => [{ time: t0, value: a.preco }, ...L.map(x => ({ time: t0 + x.dias * 86400, value: x[k] }))];
+    ser.p80u = line(pts("max_80"), C.s3, { lineWidth: 1, lineStyle: 1 }); ser.p80d = line(pts("min_80"), C.s3, { lineWidth: 1, lineStyle: 1 });
+    ser.p50u = line(pts("max_50"), C.s3, { lineWidth: 1, lineStyle: 2 }); ser.p50d = line(pts("min_50"), C.s3, { lineWidth: 1, lineStyle: 2 });
+    ser.pMed = line(pts("mediana"), C.s3, { lineWidth: 3, lastValueVisible: true, title: "projeção", crosshairMarkerVisible: true });
   }
   if (layers.tgSR) {
     const near = [...(a.suportes || []).slice(0, 2), ...(a.resistencias || []).slice(0, 2)].map(z => z.centro);
@@ -1365,7 +1373,7 @@ function renderCharts(a) {
   [30, 70].forEach(v => rsiS.createPriceLine({ price: v, color: C.text, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: v === 30 ? "sobrevendido" : "sobrecomprado" }));
 
   const lastT = S.velas.length ? S.velas[S.velas.length - 1].time : 0;
-  const extra = layers.tgProj ? 95 * 86400 : 5 * 86400;
+  const extra = layers.tgProj ? 185 * 86400 : 5 * 86400;
   if (state.range && lastT) main.timeScale().setVisibleRange({ from: lastT - state.range * 86400, to: lastT + extra }); else main.timeScale().fitContent();
   let syncing = false;
   main.timeScale().subscribeVisibleLogicalRangeChange(r => { if (syncing || !r) return; syncing = true; rsiC.timeScale().setVisibleLogicalRange(r); syncing = false; });

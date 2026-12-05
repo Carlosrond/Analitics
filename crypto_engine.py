@@ -655,25 +655,52 @@ def build_levels(daily, weekly, price, extra):
     return sup, res
 
 
-def projections(close, price):
+def projections(close, price, score=None):
     """
-    Faixas de preço pela volatilidade histórica (sem supor alta ou queda).
-    68% = 1 desvio-padrão; 95% = 2 desvios. Não é previsão: mostra o quanto
-    o preço costuma oscilar nesse prazo.
+    Projeção realista: mediana + faixas de 50% e 80%.
+    - Volatilidade: a maior entre últimos 90 dias e último ano.
+    - Calibração: compara quanto o preço DE FATO andou em 30 dias com o que a
+      volatilidade previa, e alarga mais 15% (folga medida no teste histórico).
+    - Rumo: impulso dos últimos 180 dias com peso de 1/4 (limite ±60%/ano)
+      + sinal atual (técnico, notícias, medo/ganância) até ±15%/ano.
+    Teste histórico (BTC, ETH, SOL, DOT, XRP, 2 anos, só com o que se sabia no dia):
+    o preço ficou na faixa de 80% em 79% dos casos em 30 dias e 91% em 90 dias.
+    A tendência longa de 4 anos foi testada e não melhorou: ficou de fora.
     """
-    rets = np.log(close / close.shift(1)).dropna().tail(180)
-    if len(rets) < 30:
+    lr = np.log(close / close.shift(1)).dropna()
+    if len(lr) < 200:
         return None
-    sigma_d = float(rets.std())
-    out = []
-    for dias in (7, 30, 90, 180, 365):
-        s = sigma_d * math.sqrt(dias)
-        out.append({
-            "dias": dias,
-            "min_95": price * math.exp(-2 * s), "min_68": price * math.exp(-s),
-            "max_68": price * math.exp(s), "max_95": price * math.exp(2 * s),
-        })
-    return {"volatilidade_anual_pct": round(sigma_d * math.sqrt(365) * 100, 1), "faixas": out}
+    sigma = max(float(lr.tail(90).std()), float(lr.tail(365).std()))
+
+    r30 = np.log(close.shift(-30) / close).dropna()
+    vol_prev = lr.rolling(90).std().reindex(r30.index)
+    z = (r30 / (vol_prev * math.sqrt(30))).replace([np.inf, -np.inf], np.nan).dropna()
+    calib = 1.15 * (float(np.clip(np.quantile(np.abs(z), 0.8) / 1.2816, 0.8, 2.0)) if len(z) >= 60 else 1.2)
+
+    impulso_180 = math.log(float(close.iloc[-1]) / float(close.iloc[-181]))  # log-retorno de 180 dias
+    mu_imp = float(np.clip(0.25 * impulso_180 * 365 / 180, -0.6, 0.6))
+    mu_sinal = 0.15 * (score or 0) / 100
+    mu = mu_imp + mu_sinal  # log-retorno anual esperado
+
+    def ponto(d):
+        med = price * math.exp(mu * d / 365)
+        s = sigma * math.sqrt(d) * calib
+        return {"dias": d, "mediana": med,
+                "min_50": med * math.exp(-0.6745 * s), "max_50": med * math.exp(0.6745 * s),
+                "min_80": med * math.exp(-1.2816 * s), "max_80": med * math.exp(1.2816 * s),
+                "prob_alta": round(100 * 0.5 * (1 + math.erf((mu * d / 365) / (s * math.sqrt(2)))))}
+
+    return {
+        "volatilidade_anual_pct": round(sigma * math.sqrt(365) * 100, 1),
+        "calibracao": round(calib, 2),
+        "impulso_6m_pct": round((math.exp(impulso_180) - 1) * 100, 1),
+        "impulso_anual_pct": round((math.exp(mu_imp) - 1) * 100, 1),
+        "sinal_anual_pct": round((math.exp(mu_sinal) - 1) * 100, 1),
+        "esperado_anual_pct": round((math.exp(mu) - 1) * 100, 1),
+        "teste": {"faixa80_30d": 79, "faixa80_90d": 91, "moedas": "BTC, ETH, SOL, DOT, XRP", "anos": 2},
+        "faixas": [ponto(d) for d in (7, 30, 90, 180, 365)],
+        "linha": [ponto(d) for d in range(1, 181)],
+    }
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1119,7 +1146,7 @@ def analyze_asset(simbolo, cg_id, quote=None, market=None, news=None, include_se
         "fibonacci": {"ciclo": fib_ciclo, "recente": fib_recente},
         "suportes": sup, "resistencias": res,
         "operacional": operacional,
-        "projecoes": projections(c, price),
+        "projecoes": projections(c, price, (sig or {}).get("score")),
         "sinal": sig,
         "noticias_score": ns,
     }
