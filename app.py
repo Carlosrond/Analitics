@@ -1,10 +1,14 @@
 """
 Market Analyzer - Flask Web Application
-Análise diária de Café Conilon 7/8, Bitcoin e Altcoins com Claude AI
+Análise diária de Café Conilon 7/8, Bitcoin e Altcoins com Claude AI,
+mais a carteira cripto com sinais técnicos (crypto_engine.py).
 """
 
 import os
+import re
 import json
+import math
+import hmac
 import sqlite3
 import logging
 from datetime import datetime
@@ -24,7 +28,7 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.urandom(24)
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "market_analysis.db")
+DB_PATH = os.getenv("DB_PATH") or os.path.join(os.path.dirname(__file__), "market_analysis.db")
 PORT = int(os.getenv("PORT", 5001))
 
 # Produto padrão para análise agendada
@@ -46,6 +50,19 @@ def init_db():
                 estruturado TEXT,
                 technicals TEXT,
                 criado_em TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS carteira (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                coingecko_id TEXT NOT NULL,
+                simbolo TEXT NOT NULL,
+                nome TEXT,
+                quantidade REAL NOT NULL,
+                preco_medio REAL,
+                observacao TEXT,
+                criado_em TEXT NOT NULL,
+                atualizado_em TEXT NOT NULL
             )
         """)
         conn.execute("""
@@ -327,6 +344,217 @@ def api_scheduler_toggle():
 
 
 # ─────────────────────────────────────────────────────────────
+#  SENHA OPCIONAL (APP_PASSWORD)
+# ─────────────────────────────────────────────────────────────
+
+@app.before_request
+def require_password():
+    """Se APP_PASSWORD estiver definida, pede usuário/senha (HTTP Basic) em todas as páginas."""
+    senha = os.getenv("APP_PASSWORD", "")
+    if not senha or request.path == "/healthz":
+        return None
+    auth = request.authorization
+    if auth and auth.password and hmac.compare_digest(auth.password.encode(), senha.encode()):
+        return None
+    return Response("Acesso restrito.", 401, {"WWW-Authenticate": 'Basic realm="Analitics"'})
+
+
+@app.route("/healthz")
+def healthz():
+    return jsonify({"ok": True})
+
+
+# ─────────────────────────────────────────────────────────────
+#  CARTEIRA CRIPTO
+# ─────────────────────────────────────────────────────────────
+
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
+SIMBOLO_RE = re.compile(r"^[A-Z0-9.$-]{1,15}$")
+
+
+def _limpo(obj):
+    """Troca NaN/Infinito por None para o JSON ser válido."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _limpo(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_limpo(v) for v in obj]
+    if hasattr(obj, "item"):  # tipos numpy
+        return _limpo(obj.item())
+    return obj
+
+
+def _json(obj, status=200):
+    return app.response_class(json.dumps(_limpo(obj), ensure_ascii=False), status=status,
+                              mimetype="application/json")
+
+
+def _validar_posicao(dados, parcial=False):
+    """Valida e normaliza os campos de uma posição. Devolve (campos, erro)."""
+    campos = {}
+    if not parcial or "coingecko_id" in dados:
+        cid = str(dados.get("coingecko_id") or "").strip().lower()
+        if not ID_RE.match(cid):
+            return None, "Escolha a moeda pela busca (identificador inválido)."
+        campos["coingecko_id"] = cid
+    if not parcial or "simbolo" in dados:
+        sym = str(dados.get("simbolo") or "").strip().upper()
+        if not SIMBOLO_RE.match(sym):
+            return None, "Símbolo inválido."
+        campos["simbolo"] = sym
+    if "nome" in dados:
+        campos["nome"] = str(dados.get("nome") or "").strip()[:80]
+    if not parcial or "quantidade" in dados:
+        try:
+            q = float(str(dados.get("quantidade")).replace(",", "."))
+        except (TypeError, ValueError):
+            return None, "Quantidade precisa ser um número."
+        if not math.isfinite(q) or q <= 0:
+            return None, "Quantidade precisa ser maior que zero."
+        campos["quantidade"] = q
+    if "preco_medio" in dados:
+        bruto = dados.get("preco_medio")
+        if bruto in (None, ""):
+            campos["preco_medio"] = None
+        else:
+            try:
+                pm = float(str(bruto).replace(",", "."))
+            except (TypeError, ValueError):
+                return None, "Preço médio precisa ser um número."
+            if not math.isfinite(pm) or pm < 0:
+                return None, "Preço médio não pode ser negativo."
+            campos["preco_medio"] = pm
+    if "observacao" in dados:
+        campos["observacao"] = str(dados.get("observacao") or "").strip()[:200]
+    return campos, None
+
+
+def listar_carteira():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT * FROM carteira ORDER BY criado_em").fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.route("/api/carteira", methods=["GET"])
+def api_carteira():
+    from crypto_engine import analyze_portfolio
+    itens = listar_carteira()
+    posicoes = [{
+        "db_id": r["id"], "id": r["coingecko_id"], "simbolo": r["simbolo"], "nome": r["nome"] or r["simbolo"],
+        "quantidade": r["quantidade"], "preco_medio": r["preco_medio"], "observacao": r["observacao"],
+    } for r in itens]
+    if request.args.get("analise") == "0" or not posicoes:
+        from crypto_engine import get_market_overview
+        return _json({"linhas": [{"posicao": p} for p in posicoes], "totais": {},
+                      "mercado": get_market_overview(), "sem_analise": True})
+    return _json(analyze_portfolio(posicoes))
+
+
+@app.route("/api/carteira", methods=["POST"])
+def api_carteira_criar():
+    campos, erro = _validar_posicao(request.get_json(silent=True) or {})
+    if erro:
+        return _json({"erro": erro}, 400)
+    agora = datetime.now().isoformat()
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            """INSERT INTO carteira (coingecko_id, simbolo, nome, quantidade, preco_medio, observacao,
+               criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (campos["coingecko_id"], campos["simbolo"], campos.get("nome"), campos["quantidade"],
+             campos.get("preco_medio"), campos.get("observacao"), agora, agora),
+        )
+        conn.commit()
+        novo = cur.lastrowid
+    return _json({"id": novo, **campos}, 201)
+
+
+@app.route("/api/carteira/<int:pos_id>", methods=["PUT"])
+def api_carteira_editar(pos_id):
+    campos, erro = _validar_posicao(request.get_json(silent=True) or {}, parcial=True)
+    if erro:
+        return _json({"erro": erro}, 400)
+    if not campos:
+        return _json({"erro": "Nada para atualizar."}, 400)
+    campos["atualizado_em"] = datetime.now().isoformat()
+    sets = ", ".join(f"{k} = ?" for k in campos)
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(f"UPDATE carteira SET {sets} WHERE id = ?", (*campos.values(), pos_id))
+        conn.commit()
+    if cur.rowcount == 0:
+        return _json({"erro": "Posição não encontrada."}, 404)
+    return _json({"id": pos_id, **campos})
+
+
+@app.route("/api/carteira/<int:pos_id>", methods=["DELETE"])
+def api_carteira_excluir(pos_id):
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute("DELETE FROM carteira WHERE id = ?", (pos_id,))
+        conn.commit()
+    if cur.rowcount == 0:
+        return _json({"erro": "Posição não encontrada."}, 404)
+    return _json({"ok": True})
+
+
+@app.route("/api/cripto/buscar")
+def api_cripto_buscar():
+    from crypto_engine import search_assets
+    try:
+        return _json(search_assets(request.args.get("q", "")))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Busca falhou: {e}")
+        return _json({"erro": "Busca indisponível no momento. Tente de novo em 1 minuto."}, 503)
+
+
+@app.route("/api/cripto/mercado")
+def api_cripto_mercado():
+    from crypto_engine import get_market_overview, top_markets
+    dados = get_market_overview()
+    try:
+        dados["top"] = top_markets(20)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Top 20 indisponível: {e}")
+        dados["top"] = []
+    return _json(dados)
+
+
+@app.route("/api/cripto/ativo")
+def api_cripto_ativo():
+    from crypto_engine import analyze_asset, get_market_overview, get_news, get_quotes
+    cid = (request.args.get("id") or "").strip().lower()
+    sym = (request.args.get("simbolo") or "").strip().upper()
+    if not ID_RE.match(cid) or not SIMBOLO_RE.match(sym):
+        return _json({"erro": "Ativo inválido."}, 400)
+    mercado = get_market_overview()
+    try:
+        noticias = get_news()
+    except Exception:  # noqa: BLE001
+        noticias = None
+    quote = get_quotes([{"id": cid, "simbolo": sym}]).get(cid)
+    try:
+        analise = analyze_asset(sym, cid, quote, mercado, noticias, include_series=True)
+    except Exception as e:  # noqa: BLE001
+        logger.exception(f"Análise de {sym} falhou")
+        return _json({"erro": f"Falha ao analisar {sym}: {e}"}, 502)
+    if noticias:
+        analise["noticias"] = [n for n in noticias["itens"] if sym in n.get("moedas", [])][:12]
+    analise["mercado"] = {k: mercado.get(k) for k in ("dominancia_btc", "fear_greed", "usd_brl")}
+    return _json(analise, 404 if analise.get("erro") else 200)
+
+
+@app.route("/api/cripto/noticias")
+def api_cripto_noticias():
+    from crypto_engine import get_news
+    aliases = {r["simbolo"]: [(r["nome"] or "").lower()] for r in listar_carteira() if r.get("nome")}
+    try:
+        return _json(get_news(aliases))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Notícias falharam: {e}")
+        return _json({"itens": [], "falhas": ["todas"], "erro": "Notícias indisponíveis agora."}, 503)
+
+
+# ─────────────────────────────────────────────────────────────
 #  INICIALIZAÇÃO
 # ─────────────────────────────────────────────────────────────
 
@@ -349,8 +577,10 @@ def setup_scheduler():
     logger.info("Scheduler iniciado: análise diária Seg-Sex às 09:00 (Brasília)")
 
 
+# Cria as tabelas também quando o app sobe pelo gunicorn (Render/Docker)
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     setup_scheduler()
     logger.info(f"Market Analyzer iniciando na porta {PORT}")
     logger.info(f"Acesse: http://localhost:{PORT}")

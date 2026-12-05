@@ -1,0 +1,8 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Segredos (chaves de API e senha ficam só no seu computador / no Render)
+.env
