@@ -35,6 +35,7 @@
   --series-1: #60a5fa;
   --series-2: #f5b544;
   --series-3: #34d399;
+  --proj: #a78bfa;
   --band: #7c8799;
   --grid: rgba(255,255,255,.06);
   --border: rgba(255,255,255,.10);
@@ -56,7 +57,7 @@
   --text-primary: #0b1220; --text-secondary: #46506a; --text-muted: #6b7489;
   --accent: #d48806; --accent-2: #f5b544; --on-accent: #fff;
   --good: #059669; --bad: #dc2626; --mid: #94a3b8;
-  --series-1: #2563eb; --series-2: #d97706; --series-3: #059669; --band: #94a3b8;
+  --series-1: #2563eb; --series-2: #d97706; --series-3: #059669; --band: #94a3b8; --proj: #7c3aed;
   --grid: rgba(15,23,42,.06); --border: rgba(15,23,42,.10);
   --shadow: 0 24px 50px -28px rgba(30,41,82,.35), 0 1px 3px rgba(30,41,82,.08);
   --blob-1: rgba(245,158,11,.28); --blob-2: rgba(56,189,248,.26); --blob-3: rgba(129,140,248,.22);
@@ -115,6 +116,8 @@ nav.tabs button[aria-selected="true"] { color: var(--text-primary); background: 
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; border: 0; background: none; color: var(--text-secondary); transition: background .2s, color .2s, transform .15s; }
 .icon-btn:hover { color: var(--text-primary); background: var(--glass); }
 .icon-btn:active { transform: scale(.94); }
+.sair-form { display: contents; }
+.sair-form .icon-btn { flex-shrink: 0; }
 
 /* faixa do mercado */
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 14px 0 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -374,6 +377,15 @@ dialog[open] .sheet { animation: sheetIn .45s var(--ease); }
 
 .lvl { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); align-items: baseline; }
 .lvl:last-child { border-bottom: 0; }
+.split { display: flex; height: 12px; border-radius: 999px; overflow: hidden; margin: 12px 0 4px; background: var(--glass); }
+.split > span { display: block; height: 100%; }
+.split .dn { background: var(--bad); } .split .up { background: var(--good); } .split .x { background: var(--mid); }
+.nowrap { white-space: nowrap; }
+.split-leg { display: flex; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nivel-head { font-size: 17px; font-weight: 700; }
+.nivel-head .tag { font-weight: 800; }
+.nivel-head .tag.r { color: var(--bad); } .nivel-head .tag.s { color: var(--good); }
+.mt-s { margin-top: 10px; }
 .lvl .tag { font-weight: 800; font-size: 13px; }
 .lvl .tag.r { color: var(--bad); } .lvl .tag.s { color: var(--good); } .lvl .tag.p { color: var(--accent); }
 .lvl .why { font-size: 12px; color: var(--text-secondary); }
@@ -461,6 +473,7 @@ footer { color: var(--text-muted); font-size: 12px; padding: 8px 4px 0; text-ali
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
@@ -497,6 +510,7 @@ footer { color: var(--text-muted); font-size: 12px; padding: 8px 4px 0; text-ali
       <button class="icon-btn" id="privBtn" aria-label="Esconder valores" title="Esconder valores"><svg class="i"><use href="#i-eye"/></svg></button>
       <button class="icon-btn" id="themeBtn" aria-label="Alternar tema claro/escuro" title="Tema claro/escuro"><svg class="i"><use href="#i-sun"/></svg></button>
       <button class="icon-btn" id="helpBtn" aria-label="Como usar" title="Como usar"><svg class="i"><use href="#i-help"/></svg></button>
+      {% if com_senha %}<form method="post" action="/sair" class="sair-form" onsubmit="return confirm('Sair deste aparelho? Para entrar de novo, será preciso digitar a senha.')"><button class="icon-btn" type="submit" aria-label="Sair deste aparelho" title="Sair deste aparelho"><svg class="i"><use href="#i-logout"/></svg></button></form>{% endif %}
     </div>
   </div>
 </header>
@@ -595,6 +609,10 @@ footer { color: var(--text-muted); font-size: 12px; padding: 8px 4px 0; text-ali
       <div class="small muted" id="chartNote" style="margin-top:8px"></div>
     </div>
 
+    <div class="grid g2 mt" id="anNivelGrid">
+      <div class="card glass"><h2>Próximo nível provável</h2><div id="anNivel"></div></div>
+      <div class="card glass" id="anCicloCard" hidden><h2>Ciclo do halving</h2><div id="anCiclo"></div></div>
+    </div>
     <div class="grid g2 mt">
       <div class="card glass"><h2>Por que esse sinal?</h2><div class="factors" id="anFactors"></div>
         <div class="small muted" style="margin-top:10px">Verde puxa para compra, vermelho para venda. O score é a soma ponderada, de −100 a +100.</div></div>
@@ -821,6 +839,7 @@ function parseNum(s) { if (s == null) return NaN; s = String(s).trim().replace(/
 async function api(url, opts = {}) {
   const r = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
   let data = null; try { data = await r.json(); } catch (_) {}
+  if (r.status === 401 && data && data.login) { location.href = "/login?proximo=" + encodeURIComponent(location.pathname); throw new Error(data.erro); }
   if (!r.ok) throw new Error((data && data.erro) || ("Não foi possível falar com o servidor (erro " + r.status + ")."));
   return data;
 }
@@ -1282,12 +1301,16 @@ function renderAsset(a) {
   });
   if (!fibBox.children.length) fibBox.append(h("div", { class: "muted" }, "Histórico insuficiente."));
 
+  renderNivel(a); renderCiclo(a);
   const pj = a.projecoes; const pb = $("#anProj"); pb.replaceChildren();
   if (pj) {
     const sg = v => (v > 0 ? "+" : "") + nf(1, 1).format(v) + "%";
     pb.append(h("div", { class: "small muted", style: "margin-bottom:8px" },
       `Rumo esperado: ${sg(pj.esperado_anual_pct)} ao ano. Vem do impulso dos últimos 6 meses (${sg(pj.impulso_6m_pct)}, contamos só um quarto: ${sg(pj.impulso_anual_pct)}/ano) ` +
       `e do sinal de hoje (${sg(pj.sinal_anual_pct)}/ano). Volatilidade de ${nf(0).format(pj.volatilidade_anual_pct)}%/ano.`));
+    const el = pj.elasticidade;
+    if (el && el.ativa) pb.append(h("div", { class: "small muted", style: "margin-bottom:8px" },
+      `Elasticidade: o preço está ${sg(el.distancia_media200_pct)} da média de 200 dias. Esticado assim, o preço costuma andar menos do que o impulso sugere, então a projeção freia o rumo (${sg(el.efeito_6m_pct)} em 6 meses).`));
     const prazo = d => d < 30 ? d + " dias" : d === 30 ? "1 mês" : d === 365 ? "1 ano" : (d / 30) + " meses";
     pj.faixas.forEach(f => pb.append(h("div", { class: "lvl", style: "grid-template-columns:70px minmax(0,1fr) auto" },
       h("div", { class: "tag" }, prazo(f.dias)),
@@ -1295,6 +1318,9 @@ function renderAsset(a) {
         h("div", {}, usd(f.mediana), h("span", { class: "small " + cls((f.mediana / a.preco - 1) * 100) }, "  " + pct((f.mediana / a.preco - 1) * 100))),
         h("div", { class: "small muted" }, "8 em 10 vezes: " + usd(f.min_80) + " – " + usd(f.max_80))),
       h("div", { class: "small muted", style: "text-align:right" }, nf(0).format(f.prob_alta) + "%", h("div", {}, "de subir")))));
+    const cenFim = Object.fromEntries((pj.cenarios || []).map(c => [c.nome, c.pontos[c.pontos.length - 1].preco]));
+    if (pj.cenarios) pb.append(h("div", { class: "small muted", style: "margin-top:8px" },
+      `Cenários simulados para 6 meses (com as oscilações reais da moeda): pessimista ${usd(cenFim.pessimista)}, central ${usd(cenFim.central)}, otimista ${usd(cenFim.otimista)}.`));
     pb.append(h("div", { class: "small muted", style: "margin-top:8px" }, `Projeção estatística, não promessa. Testada em ${pj.teste.moedas} nos últimos ${pj.teste.anos} anos, só com o que se sabia em cada dia: o preço ficou na faixa de 8 em 10 em ${pj.teste.faixa80_30d}% dos casos em 1 mês e ${pj.teste.faixa80_90d}% em 3 meses.`));
   } else pb.append(h("div", { class: "muted" }, "Histórico insuficiente."));
 
@@ -1312,8 +1338,50 @@ function renderAsset(a) {
 
   $("#chartNote").textContent = a.ohlc_real ? "Velas diárias da Kraken. Toque ou passe o mouse para ver os valores de cada dia." :
     "Moeda fora da Kraken: fechamentos diários da CoinGecko (365 dias)."
-  if (a.projecoes && a.projecoes.linha) $("#chartNote").textContent += " Projeção (6 meses): linha grossa = caminho mais provável; tracejado = metade das vezes fica dentro; pontilhado = 8 em 10 vezes.";
+  if (a.projecoes && a.projecoes.cenarios) $("#chartNote").textContent += " Projeção (6 meses, em roxo): linha grossa = cenário central, simulado com as oscilações reais da moeda; finas = otimista e pessimista; tracejado cinza = tendência média; pontilhado = 8 em 10 vezes o preço fica dentro. O sobe-e-desce exato do dia a dia não é previsível: os cenários mostram como ele costuma ser.";
+  else if (a.projecoes && a.projecoes.linha) $("#chartNote").textContent += " Projeção (6 meses): linha grossa = caminho mais provável; pontilhado = 8 em 10 vezes fica dentro.";
   requestAnimationFrame(() => renderCharts(a));
+}
+
+// ───────── próximo nível e ciclo ─────────
+function prazoTxt(d) { return d == null ? "" : d < 45 ? "~" + nf(0).format(d) + " dias" : "~" + nf(0).format(d / 30) + " meses"; }
+function renderNivel(a) {
+  const box = $("#anNivel"); box.replaceChildren();
+  const pn = a.projecoes && a.projecoes.proximo_nivel;
+  if (!pn) { box.append(h("div", { class: "muted" }, "Sem suporte e resistência próximos para comparar.")); return; }
+  const R = pn.resistencia, S = pn.suporte, m = pn.mais_provavel === R.nome ? R : S, ehR = m === R;
+  box.append(
+    h("div", { class: "nivel-head" }, "Mais provável primeiro: ", h("span", { class: "tag " + (ehR ? "r" : "s") }, m.nome), " ", h("span", { class: "nowrap" }, usd(m.preco)),
+      h("span", { class: "small nowrap " + (ehR ? "pos" : "neg") }, "  " + pct(m.distancia_pct))),
+    h("div", { class: "split", role: "img", "aria-label": `${S.nome} primeiro: ${S.prob_pct}%. ${R.nome} primeiro: ${R.prob_pct}%.` },
+      h("span", { class: "dn", style: `width:${S.prob_pct}%` }), pn.nenhum_pct ? h("span", { class: "x", style: `width:${pn.nenhum_pct}%` }) : "",
+      h("span", { class: "up", style: `width:${R.prob_pct}%` })),
+    h("div", { class: "split-leg" }, h("span", { class: "neg" }, "↓ " + S.nome + " antes: " + S.prob_pct + "%"), h("span", { class: "pos" }, R.nome + " antes: " + R.prob_pct + "% ↑")));
+  [R, S].forEach(n => box.append(h("div", { class: "lvl", style: "grid-template-columns:40px minmax(0,1fr) auto" },
+    h("div", { class: "tag " + (n === R ? "r" : "s") }, n.nome),
+    h("div", {}, usd(n.preco), h("span", { class: "small " + (n === R ? "pos" : "neg") }, "  " + pct(n.distancia_pct))),
+    h("div", { class: "n small" }, h("b", {}, n.prob_pct + "%"), n.dias ? h("div", { class: "muted" }, "costuma levar " + prazoTxt(n.dias)) : ""))));
+  if (pn.nenhum_pct) box.append(h("div", { class: "small muted mt-s" }, `Em ${pn.nenhum_pct}% dos cenários nenhum dos dois é tocado em 6 meses.`));
+  box.append(h("div", { class: "small muted mt-s" },
+    "Conta o fechamento do dia, nos próximos 6 meses, a partir dos cenários simulados. Testado em 5 moedas desde 2015: quando o app indicou 55%, aconteceu em cerca de 57% das vezes. " +
+    "A vantagem é pequena (o nível indicado veio primeiro em 58% dos casos): use como referência, não como certeza."));
+}
+function renderCiclo(a) {
+  const card = $("#anCicloCard"), box = $("#anCiclo"), cy = a.ciclo;
+  card.hidden = !cy; box.replaceChildren();
+  $("#anNivelGrid").classList.toggle("g2", !!cy);
+  if (!cy) return;
+  const mes = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { month: "short", year: "numeric", timeZone: "UTC" });
+  box.append(h("div", { class: "nivel-head" }, `Dia ${nf(0).format(cy.dias_desde_halving)} do ciclo`),
+    h("div", { class: "small muted" }, `Último halving em ${mes(cy.ultimo_halving)}; o próximo deve vir por volta de ${mes(cy.proximo_halving_aprox + "-15")}.`),
+    h("div", { class: "small mt-s" }, `O que o BTC fez nos ciclos anteriores, a partir deste mesmo ponto:`));
+  cy.anteriores.forEach(x => box.append(h("div", { class: "lvl", style: "grid-template-columns:72px minmax(0,1fr) auto" },
+    h("div", { class: "tag" }, "Ciclo " + x.halving.slice(0, 4)),
+    h("div", { class: "small" }, mes(x.data) + " · " + usd(x.preco)),
+    h("div", { class: "n small" }, h("span", { class: cls(x.var_90d_pct) }, "3m " + pct(x.var_90d_pct, 0)), "  ",
+      h("span", { class: cls(x.var_180d_pct) }, "6m " + pct(x.var_180d_pct, 0))))));
+  if (cy.total) box.append(h("div", { class: "small mt-s" }, `Subiu em 6 meses em ${cy.subiram_6m} de ${cy.total} ciclos.`));
+  box.append(h("div", { class: "small muted mt-s" }, "São poucos ciclos para tirar conclusão firme. " + cy.teste));
 }
 
 // ───────── gráficos ─────────
@@ -1339,7 +1407,7 @@ function renderCharts(a) {
   const rsiC = LW.createChart(elR, chartOpts(elR, { rightPriceScale: { borderColor: cssVar("--border"), autoScale: false, scaleMargins: { top: 0.1, bottom: 0.1 } },
     localization: { locale: "pt-BR", priceFormatter: p => nf(0).format(p) } }));
   charts = [main, rsiC];
-  const S = a.series, C = { s1: cssVar("--series-1"), s2: cssVar("--series-2"), s3: cssVar("--series-3"), band: cssVar("--band"), good: cssVar("--good"), crit: cssVar("--bad"), text: cssVar("--text-secondary") };
+  const S = a.series, C = { s1: cssVar("--series-1"), s2: cssVar("--series-2"), s3: cssVar("--series-3"), band: cssVar("--band"), good: cssVar("--good"), crit: cssVar("--bad"), text: cssVar("--text-secondary"), proj: cssVar("--proj") };
   let priceSeries;
   if (a.ohlc_real) {
     priceSeries = main.addCandlestickSeries({ upColor: C.good, downColor: C.crit, borderVisible: false, wickUpColor: C.good, wickDownColor: C.crit, priceLineVisible: false });
@@ -1355,16 +1423,25 @@ function renderCharts(a) {
   if (layers.tgProj && a.projecoes && a.projecoes.linha && S.velas.length) {
     const t0 = S.velas[S.velas.length - 1].time, L = a.projecoes.linha;
     const pts = k => [{ time: t0, value: a.preco }, ...L.map(x => ({ time: t0 + x.dias * 86400, value: x[k] }))];
-    ser.p80u = line(pts("max_80"), C.s3, { lineWidth: 1, lineStyle: 1 }); ser.p80d = line(pts("min_80"), C.s3, { lineWidth: 1, lineStyle: 1 });
-    ser.p50u = line(pts("max_50"), C.s3, { lineWidth: 1, lineStyle: 2 }); ser.p50d = line(pts("min_50"), C.s3, { lineWidth: 1, lineStyle: 2 });
-    ser.pMed = line(pts("mediana"), C.s3, { lineWidth: 3, lastValueVisible: true, title: "projeção", crosshairMarkerVisible: true });
+    ser.p80u = line(pts("max_80"), C.proj, { lineWidth: 1, lineStyle: 1 }); ser.p80d = line(pts("min_80"), C.proj, { lineWidth: 1, lineStyle: 1 });
+    const cen = a.projecoes.cenarios;
+    if (cen && cen.length) {
+      const caminho = c => [{ time: t0, value: a.preco }, ...c.pontos.map(x => ({ time: t0 + x.dias * 86400, value: x.preco }))];
+      cen.filter(c => c.nome !== "central").forEach(c => { ser["pc_" + c.nome] = line(caminho(c), C.proj + "8c", { lineWidth: 1 }); });
+      ser.pMed = line(pts("mediana"), C.text, { lineWidth: 2, lineStyle: 2 });
+      const central = cen.find(c => c.nome === "central");
+      if (central) ser.pc_central = line(caminho(central), C.proj, { lineWidth: 3, lastValueVisible: true, title: "cenário", crosshairMarkerVisible: true });
+    } else {
+      ser.pMed = line(pts("mediana"), C.proj, { lineWidth: 3, lastValueVisible: true, title: "projeção", crosshairMarkerVisible: true });
+    }
   }
   if (layers.tgSR) {
     const near = [...(a.suportes || []).slice(0, 2), ...(a.resistencias || []).slice(0, 2)].map(z => z.centro);
     if (near.length) priceSeries.applyOptions({ autoscaleInfoProvider: orig => { const r = orig(); if (!r || !r.priceRange) return r;
       return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...near), maxValue: Math.max(r.priceRange.maxValue, ...near) } }; } });
-    (a.suportes || []).forEach(z => priceSeries.createPriceLine({ price: z.centro, color: C.good, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: z.nome }));
-    (a.resistencias || []).forEach(z => priceSeries.createPriceLine({ price: z.centro, color: C.crit, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: z.nome }));
+    // só S1 e R1 ganham rótulo no eixo: os demais poluíam e escondiam o fim da projeção
+    (a.suportes || []).forEach((z, i) => priceSeries.createPriceLine({ price: z.centro, color: C.good, lineWidth: 1, lineStyle: 2, axisLabelVisible: i === 0, title: i === 0 ? z.nome : "" }));
+    (a.resistencias || []).forEach((z, i) => priceSeries.createPriceLine({ price: z.centro, color: C.crit, lineWidth: 1, lineStyle: 2, axisLabelVisible: i === 0, title: i === 0 ? z.nome : "" }));
   }
   if (layers.tgFib && a.fibonacci && a.fibonacci.ciclo) a.fibonacci.ciclo.niveis.forEach(n => priceSeries.createPriceLine({ price: n.preco, color: C.text, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "Fib " + n.rotulo }));
   const rsiS = rsiC.addLineSeries({ color: C.s1, lineWidth: 2, priceLineVisible: false });
@@ -1383,7 +1460,22 @@ function renderCharts(a) {
   const maps = { m50: byTime(S.sma50), m200: byTime(S.sma200), bbU: byTime(S.bb_superior), bbL: byTime(S.bb_inferior), rsi: byTime(S.rsi) };
   const candles = new Map(S.velas.map(v => [v.time, v]));
   const key = c => h("span", { class: "k", style: `background:${c}` });
+  const PJ = a.projecoes, cenPor = {};
+  ((PJ && PJ.cenarios) || []).forEach(c => { cenPor[c.nome] = c.pontos; });
+  const dash = c => h("span", { class: "k", style: `background:repeating-linear-gradient(90deg,${c} 0 4px,transparent 4px 7px)` });
+  function legendFuturo(t) {
+    const dd = Math.round((t - lastT) / 86400), f = PJ.linha[dd - 1]; if (!f) return false;
+    const val = n => cenPor[n] && cenPor[n][dd - 1] ? usd(cenPor[n][dd - 1].preco) : "—";
+    $("#legendMain").replaceChildren(
+      h("span", {}, h("b", {}, new Date(t * 1000).toLocaleDateString("pt-BR", { timeZone: "UTC" })), " · daqui a " + prazoTxt(dd)),
+      h("span", {}, key(C.proj), "Cenário central ", h("b", {}, val("central"))),
+      h("span", {}, "Otimista ", h("b", {}, val("otimista")), " · Pessimista ", h("b", {}, val("pessimista"))),
+      h("span", {}, dash(C.text), "Tendência ", h("b", {}, usd(f.mediana))),
+      h("span", {}, "8 em 10 vezes ", h("b", {}, usd(f.min_80) + " – " + usd(f.max_80))));
+    return true;
+  }
   function legendAt(t) {
+    if (t && t > lastT && layers.tgProj && PJ && PJ.linha && legendFuturo(t)) return;
     const v = candles.get(t) || S.velas[S.velas.length - 1]; if (!v) return;
     const tt = v.time; const d = new Date(tt * 1000).toLocaleDateString("pt-BR", { timeZone: "UTC" });
     const items = [h("span", {}, h("b", {}, d))];
@@ -1392,7 +1484,7 @@ function renderCharts(a) {
     if (ser.m50) items.push(h("span", {}, key(C.s1), "Média 50 ", h("b", {}, usd(maps.m50.get(tt)))));
     if (ser.m200) items.push(h("span", {}, key(C.s2), "Média 200 ", h("b", {}, usd(maps.m200.get(tt)))));
     if (ser.bbU) items.push(h("span", {}, key(C.band), "Bollinger ", h("b", {}, usd(maps.bbL.get(tt)) + " – " + usd(maps.bbU.get(tt)))));
-    if (ser.pU) items.push(h("span", {}, key(C.s3), "Faixa provável 90d"));
+    if (ser.pc_central) items.push(h("span", {}, key(C.proj), "Cenários"), h("span", {}, dash(C.text), "Tendência"), h("span", { class: "muted" }, "toque no futuro para ver os valores"));
     $("#legendMain").replaceChildren(...items);
     const r = maps.rsi.get(tt);
     $("#legendRsi").replaceChildren(h("span", {}, key(C.s1), "RSI 14 ", h("b", {}, r != null ? nf(1, 1).format(r) : "—")), h("span", {}, "abaixo de 30 = sobrevendido · acima de 70 = sobrecomprado"));

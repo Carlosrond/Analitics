@@ -655,7 +655,13 @@ def build_levels(daily, weekly, price, extra):
     return sup, res
 
 
-def projections(close, price, score=None):
+# Freio da elasticidade: ajustado com dados até 2021 (BTC, ETH, SOL, XRP, DOT) e conferido de 2022 em diante.
+ELASTICIDADE_LIMIAR = 0.30   # só age com o preço a mais de ~30% (em log) da média de 200 dias
+ELASTICIDADE_PESO = 0.40
+ELASTICIDADE_TAU = 180       # dias
+
+
+def projections(close, price, score=None, suportes=None, resistencias=None):
     """
     Projeção realista: mediana + faixas de 50% e 80%.
     - Volatilidade: a maior entre últimos 90 dias e último ano.
@@ -663,9 +669,13 @@ def projections(close, price, score=None):
       volatilidade previa, e alarga mais 15% (folga medida no teste histórico).
     - Rumo: impulso dos últimos 180 dias com peso de 1/4 (limite ±60%/ano)
       + sinal atual (técnico, notícias, medo/ganância) até ±15%/ano.
+    - Elasticidade: com o preço muito longe da média de 200 dias, o rumo é freado
+      (o preço costuma andar menos do que o impulso sugere). Ajuste até 2021, teste 2022+:
+      não piorou em nenhum grupo e corrigiu o exagero nos extremos.
     Teste histórico (BTC, ETH, SOL, DOT, XRP, 2 anos, só com o que se sabia no dia):
     o preço ficou na faixa de 80% em 79% dos casos em 30 dias e 91% em 90 dias.
-    A tendência longa de 4 anos foi testada e não melhorou: ficou de fora.
+    A tendência longa de 4 anos e o ciclo do halving foram testados e não melhoraram
+    de forma consistente: ficaram de fora da conta (o ciclo aparece só como informação).
     """
     lr = np.log(close / close.shift(1)).dropna()
     if len(lr) < 200:
@@ -682,25 +692,167 @@ def projections(close, price, score=None):
     mu_sinal = 0.15 * (score or 0) / 100
     mu = mu_imp + mu_sinal  # log-retorno anual esperado
 
+    media200 = float(close.tail(200).mean())
+    z200 = math.log(price / media200)
+    excesso = math.copysign(max(abs(z200) - ELASTICIDADE_LIMIAR, 0.0), z200)
+
+    def log_med(d):
+        return mu * d / 365 - ELASTICIDADE_PESO * excesso * (1 - math.exp(-d / ELASTICIDADE_TAU))
+
     def ponto(d):
-        med = price * math.exp(mu * d / 365)
+        lm = log_med(d)
+        med = price * math.exp(lm)
         s = sigma * math.sqrt(d) * calib
         return {"dias": d, "mediana": med,
                 "min_50": med * math.exp(-0.6745 * s), "max_50": med * math.exp(0.6745 * s),
                 "min_80": med * math.exp(-1.2816 * s), "max_80": med * math.exp(1.2816 * s),
-                "prob_alta": round(100 * 0.5 * (1 + math.erf((mu * d / 365) / (s * math.sqrt(2)))))}
+                "prob_alta": round(100 * 0.5 * (1 + math.erf(lm / (s * math.sqrt(2)))))}
 
+    caminhos = _simular(lr, mu, calib, sigma, [log_med(d) for d in range(1, 181)])
     return {
+        "cenarios": _cenarios(caminhos, price),
+        "proximo_nivel": proximo_nivel(caminhos, price, suportes, resistencias),
         "volatilidade_anual_pct": round(sigma * math.sqrt(365) * 100, 1),
         "calibracao": round(calib, 2),
         "impulso_6m_pct": round((math.exp(impulso_180) - 1) * 100, 1),
         "impulso_anual_pct": round((math.exp(mu_imp) - 1) * 100, 1),
         "sinal_anual_pct": round((math.exp(mu_sinal) - 1) * 100, 1),
         "esperado_anual_pct": round((math.exp(mu) - 1) * 100, 1),
+        "elasticidade": {"distancia_media200_pct": round((math.exp(z200) - 1) * 100, 1),
+                         "ativa": excesso != 0,
+                         "efeito_6m_pct": round((math.exp(log_med(180) - mu * 180 / 365) - 1) * 100, 1)},
         "teste": {"faixa80_30d": 79, "faixa80_90d": 91, "moedas": "BTC, ETH, SOL, DOT, XRP", "anos": 2},
         "faixas": [ponto(d) for d in (7, 30, 90, 180, 365)],
         "linha": [ponto(d) for d in range(1, 181)],
     }
+
+
+def _simular(lr, mu, calib, sigma, mediana_log, n=1000, bloco=10):
+    """
+    Caminhos possíveis com as oscilações reais da moeda. Cada caminho emenda trechos de 10 dias
+    tirados do histórico da própria moeda (sorteio em blocos: mantém os dias agitados juntos,
+    como no mercado de verdade), com a volatilidade diária real (sigma). A folga extra das faixas
+    (calibração) vem de o rumo mudar: cada caminho recebe um rumo próprio sorteado, de modo que
+    o espalhamento em 6 meses bate com as faixas. Por fim, o "meio" dos caminhos é alinhado, dia a
+    dia, com a mediana da projeção (cripto tem quedas raras e fortes, que puxam a média para baixo
+    da mediana). O sorteio é fixo para o mesmo histórico: o desenho não muda a cada recarga.
+    Devolve log(preço/preço_hoje) de cada caminho em cada dia (n x dias), ou None.
+    """
+    dias = len(mediana_log)
+    hist = lr.tail(730).to_numpy()
+    if len(hist) < 2 * bloco:
+        return None
+    desvio = float(hist.std())
+    if not desvio > 0:
+        return None
+    base = (hist - hist.mean()) / desvio * sigma + mu / 365
+    semente = int(abs(round(float(lr.sum()) * 1e6))) % (2 ** 32)
+    rng = np.random.default_rng(semente)
+    nb = -(-dias // bloco)
+    inicios = rng.integers(0, len(base) - bloco + 1, size=(n, nb))
+    passos = base[inicios[..., None] + np.arange(bloco)].reshape(n, nb * bloco)[:, :dias]
+    s_rumo = sigma * math.sqrt(max(calib ** 2 - 1, 0) / dias)  # variância total = (sigma*calib)^2 * dias
+    passos = passos + rng.normal(0, s_rumo, size=(n, 1))
+    log_cam = np.cumsum(passos, axis=1)
+    return log_cam + np.asarray(mediana_log) - np.median(log_cam, axis=0)
+
+
+def _cenarios(log_cam, price):
+    """3 caminhos típicos: os que terminam no percentil 20 (pessimista), 50 (central) e 80
+    (otimista) e mais o acompanham ao longo dos 6 meses."""
+    if log_cam is None:
+        return None
+    dias = log_cam.shape[1]
+    marcos = np.arange(29, dias, 30)  # dias 30, 60, ..., 180
+    saida = []
+    for nome, q in (("pessimista", 20), ("central", 50), ("otimista", 80)):
+        alvo = np.percentile(log_cam[:, marcos], q, axis=0)
+        perto_do_fim = np.argsort(np.abs(log_cam[:, -1] - alvo[-1]))[:15]
+        erro = ((log_cam[perto_do_fim][:, marcos[:-1]] - alvo[:-1]) ** 2).sum(axis=1)
+        i = int(perto_do_fim[np.argmin(erro)])
+        # inclinação mínima (poucos %) para terminar exatamente no percentil
+        valores = price * np.exp(log_cam[i] + (alvo[-1] - log_cam[i, -1]) * np.arange(1, dias + 1) / dias)
+        saida.append({"nome": nome, "percentil": q,
+                      "pontos": [{"dias": d + 1, "preco": float(v)} for d, v in enumerate(valores)]})
+    return saida
+
+
+def primeiro_toque(log_cam, sobe, desce):
+    """Fração dos caminhos que tocam primeiro +sobe ou -desce (em log), e dias até o toque."""
+    dias = log_cam.shape[1]
+    acima, abaixo = log_cam >= sobe, log_cam <= -desce
+    t_up = np.where(acima.any(axis=1), acima.argmax(axis=1), dias)
+    t_dn = np.where(abaixo.any(axis=1), abaixo.argmax(axis=1), dias)
+    up_primeiro, dn_primeiro = t_up < t_dn, t_dn < t_up
+    return {"p_sobe": float(up_primeiro.mean()), "p_desce": float(dn_primeiro.mean()),
+            "dias_sobe": float(np.median(t_up[up_primeiro]) + 1) if up_primeiro.any() else None,
+            "dias_desce": float(np.median(t_dn[dn_primeiro]) + 1) if dn_primeiro.any() else None}
+
+
+def proximo_nivel(log_cam, price, suportes, resistencias):
+    """Qual nível o preço deve tocar primeiro (fechamento diário), S1 ou R1, nos próximos 6 meses."""
+    if log_cam is None or not suportes or not resistencias:
+        return None
+    s1, r1 = suportes[0], resistencias[0]
+    t = primeiro_toque(log_cam, math.log(r1["centro"] / price), math.log(price / s1["centro"]))
+    resist = {"nome": r1["nome"], "preco": r1["centro"], "distancia_pct": r1["distancia_pct"],
+              "prob_pct": round(100 * t["p_sobe"]), "dias": t["dias_sobe"]}
+    suporte = {"nome": s1["nome"], "preco": s1["centro"], "distancia_pct": s1["distancia_pct"],
+               "prob_pct": round(100 * t["p_desce"]), "dias": t["dias_desce"]}
+    mais = resist if t["p_sobe"] >= t["p_desce"] else suporte
+    return {"resistencia": resist, "suporte": suporte,
+            "nenhum_pct": max(0, 100 - resist["prob_pct"] - suporte["prob_pct"]),
+            "mais_provavel": mais["nome"], "prazo_dias": log_cam.shape[1]}
+
+
+# ─────────────────────────────────────────────────────────────
+#  CICLO DO HALVING (só informação: não entra na projeção)
+# ─────────────────────────────────────────────────────────────
+
+HALVINGS_BTC = ["2012-11-28", "2016-07-09", "2020-05-11", "2024-04-20"]
+
+
+def _btc_historico_longo():
+    """Fechamentos diários do BTC desde 2014 (Yahoo Finance), guardados por 1 dia."""
+    def fetch():
+        try:
+            import yfinance as yf
+            s = yf.Ticker("BTC-USD").history(period="max", interval="1d", auto_adjust=True)["Close"].dropna()
+            s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+            return s[s > 0] if len(s) > 1000 else None
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Histórico longo do BTC indisponível: %s", e)
+            return None
+    return cached("btc_historico_longo", 86400, fetch)
+
+
+def ciclo_btc(hoje=None, historico=None):
+    """Em que ponto do ciclo de 4 anos o BTC está e o que fez nos ciclos anteriores no mesmo ponto."""
+    hist = historico if historico is not None else _btc_historico_longo()
+    if hist is None or not len(hist):
+        return None
+    hoje = pd.Timestamp(hoje or hist.index[-1]).normalize()
+    halvings = [pd.Timestamp(h) for h in HALVINGS_BTC if pd.Timestamp(h) <= hoje]
+    if not halvings:
+        return None
+    fase = (hoje - halvings[-1]).days
+    anteriores = []
+    for hv in halvings[:-1]:
+        a = hv + pd.Timedelta(days=fase)
+        if a < hist.index[0]:
+            continue
+        linha = {"halving": hv.strftime("%Y-%m-%d"), "data": a.strftime("%Y-%m-%d"), "preco": float(hist.asof(a))}
+        for h in (90, 180):
+            b = a + pd.Timedelta(days=h)
+            linha[f"var_{h}d_pct"] = round((float(hist.asof(b)) / linha["preco"] - 1) * 100) if b <= hist.index[-1] else None
+        anteriores.append(linha)
+    ciclo_ant = [a for a in anteriores if a["var_180d_pct"] is not None]
+    return {"dias_desde_halving": fase, "ultimo_halving": halvings[-1].strftime("%Y-%m-%d"),
+            "proximo_halving_aprox": (halvings[-1] + pd.Timedelta(days=1458)).strftime("%Y-%m"),
+            "anteriores": anteriores,
+            "subiram_6m": sum(1 for a in ciclo_ant if a["var_180d_pct"] > 0), "total": len(ciclo_ant),
+            "teste": "No teste histórico, somar o ciclo à projeção melhorou só 1,7% e acertou em 2 de 5 anos. "
+                     "Por isso ele aparece aqui como referência e não entra na conta da projeção."}
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1146,7 +1298,8 @@ def analyze_asset(simbolo, cg_id, quote=None, market=None, news=None, include_se
         "fibonacci": {"ciclo": fib_ciclo, "recente": fib_recente},
         "suportes": sup, "resistencias": res,
         "operacional": operacional,
-        "projecoes": projections(c, price, (sig or {}).get("score")),
+        "projecoes": projections(c, price, (sig or {}).get("score"), sup, res),
+        "ciclo": ciclo_btc() if simbolo == "BTC" else None,
         "sinal": sig,
         "noticias_score": ns,
     }

@@ -11,6 +11,10 @@ services:
         sync: false
       - key: APP_PASSWORD
         sync: false
+      - key: SECRET_KEY        # mantém o login salvo entre deploys (o disco do Render é apagado)
+        generateValue: true
+      - key: COOKIE_SEGURO
+        value: "1"
       - key: FLASK_ENV
         value: production
     autoDeploy: true
