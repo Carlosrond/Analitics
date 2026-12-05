@@ -17,6 +17,10 @@ Se uma mudança afetar um indicador, confira um caso de entrada conhecido em `an
 
 Use `python -m py_compile app.py analyzer.py` para sintaxe e um cenário de execução isolado para verificar o comportamento alterado.
 
+Para alterações nos indicadores ou nas cotações da carteira cripto, confira o cálculo em `crypto_engine.py`. Rode `python -m unittest discover -s tests -v` com as séries fictícias e os provedores simulados de `tests/test_crypto_engine.py`. Para RSI, compare com a série calculada à mão. Ao mudar a origem dos preços, confira o preço e a fonte retornados tanto na consulta bem-sucedida quanto na falha da CoinMarketCap com retorno pela CoinGecko.
+
+Para alterações nas posições, use um `DB_PATH` temporário. Crie uma posição fictícia, reabra e confronte o valor exibido com preço × quantidade. Edite e exclua a posição e confira o total restante. [Implementação e testes da carteira na PR #2](https://github.com/Carlosrond/Analitics/pull/2/files).
+
 ## Registro na PR
 
 O check **Conferir evidências da PR** calcula uma assinatura do conteúdo alterado. Ao abrir a PR ele informa as linhas exigidas. Após a conferência real, preencha na descrição uma linha por resultado, fora de comentários HTML e blocos de código.
