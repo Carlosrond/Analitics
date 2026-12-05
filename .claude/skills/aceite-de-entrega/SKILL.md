@@ -21,6 +21,10 @@ Para alterações nos indicadores ou nas cotações da carteira cripto, confira 
 
 Para alterações nas posições, use um `DB_PATH` temporário. Crie uma posição fictícia, reabra e confronte o valor exibido com preço × quantidade. Edite e exclua a posição e confira o total restante. [Implementação e testes da carteira na PR #2](https://github.com/Carlosrond/Analitics/pull/2/files).
 
+Ao mudar o resumo da carteira, use duas posições com cotação, uma com preço médio conhecido e outra marcada como “não sei”. Ambas entram no patrimônio. Calcule o ganho ou a perda em dólares e em percentual usando apenas as posições que tenham cotação e custo conhecidos. Altere a quantidade da posição sem custo: o patrimônio deve mudar e o resultado deve permanecer igual.
+
+Ao alterar “Somar à posição atual”, percorra os três passos com dados fictícios. Some 0,01 BTC a US$ 50.000 a uma posição de 0,05 BTC a US$ 60.000. Na confirmação e após reabrir, confira 0,06 BTC com preço médio ponderado de aproximadamente US$ 58.333,33. [Correção do resultado e cenário de soma na PR #6](https://github.com/Carlosrond/Analitics/pull/6).
+
 ## Registro na PR
 
 O check **Conferir evidências da PR** calcula uma assinatura do conteúdo alterado. Ao abrir a PR ele informa as linhas exigidas. Após a conferência real, preencha na descrição uma linha por resultado, fora de comentários HTML e blocos de código.
