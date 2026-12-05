@@ -4,6 +4,7 @@ Rodar: python -m unittest discover -s tests -v
 Não acessam a internet: as funções de rede são substituídas por dados fixos.
 """
 import importlib
+import math
 import os
 import sys
 import tempfile
@@ -90,8 +91,80 @@ class TestIndicadores(unittest.TestCase):
         c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.02, 300))))
         p = ce.projections(c, 100.0)
         f30 = next(f for f in p["faixas"] if f["dias"] == 30)
-        self.assertAlmostEqual(f30["max_68"] * f30["min_68"], 100.0 ** 2, places=6)
-        self.assertLess(f30["min_95"], f30["min_68"])
+        # faixas simétricas em log em torno da mediana
+        self.assertAlmostEqual(f30["max_50"] * f30["min_50"], f30["mediana"] ** 2, delta=1e-6 * f30["mediana"] ** 2)
+        self.assertAlmostEqual(f30["max_80"] * f30["min_80"], f30["mediana"] ** 2, delta=1e-6 * f30["mediana"] ** 2)
+        self.assertLess(f30["min_80"], f30["min_50"])
+
+    def test_proximo_nivel_mais_perto_tende_a_vir_antes(self):
+        rng = np.random.default_rng(3)
+        c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.03, 500))))
+        p0 = float(c.iloc[-1])
+        sup = [{"nome": "S1", "centro": p0 * 0.97, "distancia_pct": -3.0}]
+        res = [{"nome": "R1", "centro": p0 * 1.15, "distancia_pct": 15.0}]
+        pn = ce.projections(c, p0, 0, sup, res)["proximo_nivel"]
+        self.assertEqual(pn["mais_provavel"], "S1")
+        self.assertGreater(pn["suporte"]["prob_pct"], pn["resistencia"]["prob_pct"])
+        self.assertLessEqual(pn["suporte"]["prob_pct"] + pn["resistencia"]["prob_pct"] + pn["nenhum_pct"], 101)
+        self.assertLess(pn["suporte"]["dias"], pn["resistencia"]["dias"])
+        # sem níveis não inventa nada
+        self.assertIsNone(ce.projections(c, p0, 0, [], res)["proximo_nivel"])
+
+    def test_primeiro_toque_caso_conhecido(self):
+        caminhos = np.log(np.array([[1.01, 1.06, 1.0], [0.99, 0.94, 1.0], [1.0, 1.0, 1.0], [1.06, 0.9, 1.0]]))
+        t = ce.primeiro_toque(caminhos, math.log(1.05), math.log(1 / 0.95))
+        self.assertAlmostEqual(t["p_sobe"], 0.5)   # caminhos 1 e 4
+        self.assertAlmostEqual(t["p_desce"], 0.25)  # caminho 2 (o 3 não toca nada)
+        self.assertEqual(t["dias_desce"], 2)
+
+    def test_elasticidade_freia_so_nos_extremos(self):
+        rng = np.random.default_rng(5)
+        perto = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.02, 400))))
+        self.assertFalse(ce.projections(perto, float(perto.iloc[-200:].mean()))["elasticidade"]["ativa"])
+        # preço 50% abaixo da média de 200 dias: freio puxa a mediana para cima
+        queda = pd.Series(list(np.full(300, 100.0) * np.exp(rng.normal(0, 0.01, 300))) + list(np.linspace(100, 50, 100)))
+        p = ce.projections(queda, 50.0)
+        self.assertTrue(p["elasticidade"]["ativa"])
+        self.assertGreater(p["elasticidade"]["efeito_6m_pct"], 0)
+        f180 = next(f for f in p["faixas"] if f["dias"] == 180)
+        sem_freio = 50.0 * math.exp(math.log(1 + p["esperado_anual_pct"] / 100) * 180 / 365)
+        self.assertGreater(f180["mediana"], sem_freio)
+
+    def test_ciclo_btc_mesmo_ponto_dos_ciclos_anteriores(self):
+        idx = pd.date_range("2014-09-17", "2026-12-05", freq="D")
+        hist = pd.Series(np.linspace(100, 1000, len(idx)), index=idx)
+        cy = ce.ciclo_btc("2026-12-05", hist)
+        self.assertEqual(cy["dias_desde_halving"], (pd.Timestamp("2026-12-05") - pd.Timestamp("2024-04-20")).days)
+        self.assertEqual([x["halving"][:4] for x in cy["anteriores"]], ["2012", "2016", "2020"])
+        x = cy["anteriores"][1]
+        self.assertEqual(x["data"], (pd.Timestamp("2016-07-09") + pd.Timedelta(days=cy["dias_desde_halving"])).strftime("%Y-%m-%d"))
+        self.assertGreater(x["var_180d_pct"], 0)
+        self.assertEqual(cy["subiram_6m"], 3)
+        self.assertIsNone(ce.ciclo_btc("2026-12-05", pd.Series(dtype=float)))
+
+    def test_cenarios_oscilam_e_combinam_com_as_faixas(self):
+        rng = np.random.default_rng(7)
+        c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.03, 500))))
+        p = ce.projections(c, float(c.iloc[-1]))
+        cen = {x["nome"]: x for x in p["cenarios"]}
+        self.assertEqual(list(cen), ["pessimista", "central", "otimista"])
+        for x in cen.values():
+            self.assertEqual(len(x["pontos"]), 180)
+            precos = np.array([q["preco"] for q in x["pontos"]])
+            self.assertTrue(np.all(precos > 0))
+            # não é uma reta: o caminho sobe e desce
+            dif = np.sign(np.diff(precos))
+            self.assertGreater(np.sum(dif[1:] != dif[:-1]), 20)
+        fim = {k: v["pontos"][-1]["preco"] for k, v in cen.items()}
+        self.assertLess(fim["pessimista"], fim["central"])
+        self.assertLess(fim["central"], fim["otimista"])
+        f180 = next(f for f in p["faixas"] if f["dias"] == 180)
+        # central termina perto da mediana; extremos ficam dentro da faixa de 80%
+        self.assertLess(abs(math.log(fim["central"] / f180["mediana"])), 0.03)  # bate com a tabela (±3%)
+        self.assertGreater(fim["pessimista"], f180["min_80"])
+        self.assertLess(fim["otimista"], f180["max_80"])
+        # o mesmo histórico gera o mesmo desenho (não pula a cada recarga)
+        self.assertEqual(ce.projections(c, float(c.iloc[-1]))["cenarios"], p["cenarios"])
 
 
 class TestSinal(unittest.TestCase):
@@ -208,12 +281,64 @@ class TestCarteiraRotas(unittest.TestCase):
         with mock.patch.dict(os.environ, {"APP_PASSWORD": "segredo"}):
             self.assertEqual(self.client.get("/api/carteira?analise=0").status_code, 401)
             self.assertEqual(self.client.get("/healthz").status_code, 200)
-            ok = self.client.get("/healthz", auth=("qualquer", "segredo"))
-            self.assertEqual(ok.status_code, 200)
             errada = self.client.get("/api/products", auth=("qualquer", "errada"))
             self.assertEqual(errada.status_code, 401)
-            certa = self.client.get("/api/products", auth=("qualquer", "segredo"))
+            certa = self.client.get("/api/products", auth=("qualquer", "segredo"))  # scripts com HTTP Basic
             self.assertEqual(certa.status_code, 200)
+
+    def test_login_uma_vez_e_lembra(self):
+        with mock.patch.dict(os.environ, {"APP_PASSWORD": "segredo"}), \
+                mock.patch.object(self.app_module.time, "sleep"):
+            c = self.app_module.app.test_client()
+            # sem login: página vai para a tela de login; API responde 401 em JSON
+            r = c.get("/")
+            self.assertEqual(r.status_code, 302)
+            self.assertIn("/login", r.headers["Location"])
+            r = c.get("/api/products")
+            self.assertEqual(r.status_code, 401)
+            self.assertTrue(r.get_json()["login"])
+            self.assertEqual(c.get("/login").status_code, 200)
+
+            # senha errada: não entra
+            r = c.post("/login", data={"senha": "errada"})
+            self.assertEqual(r.status_code, 401)
+            self.assertIn("Senha incorreta", r.get_data(as_text=True))
+            self.assertEqual(c.get("/api/products").status_code, 401)
+
+            # senha certa: cookie persistente (com validade longa), sem senha nas próximas visitas
+            r = c.post("/login", data={"senha": "segredo", "proximo": "/?aba=1"})
+            self.assertEqual(r.status_code, 302)
+            self.assertEqual(r.headers["Location"], "/?aba=1")
+            cookie = r.headers["Set-Cookie"]
+            self.assertIn("analitics_sessao=", cookie)
+            self.assertIn("Expires=", cookie)
+            self.assertIn("HttpOnly", cookie)
+            self.assertEqual(c.get("/api/products").status_code, 200)
+            self.assertEqual(c.get("/").status_code, 200)
+
+            # o app "reinicia" (outro worker / nova versão): o cookie continua valendo
+            chave = self.app_module._chave_sessao()
+            self.assertEqual(chave, self.app_module.app.secret_key)
+
+            # trocar a APP_PASSWORD desconecta todo mundo
+            with mock.patch.dict(os.environ, {"APP_PASSWORD": "nova"}):
+                self.assertEqual(c.get("/api/products").status_code, 401)
+
+    def test_sair_e_redirecionamento_seguro(self):
+        with mock.patch.dict(os.environ, {"APP_PASSWORD": "segredo"}):
+            c = self.app_module.app.test_client()
+            r = c.post("/login", data={"senha": "segredo", "proximo": "https://site-malicioso.com/"})
+            self.assertEqual(r.headers["Location"], "/")
+            r = c.post("/login", data={"senha": "segredo", "proximo": "//site-malicioso.com"})
+            self.assertEqual(r.headers["Location"], "/")
+            self.assertEqual(c.get("/api/products").status_code, 200)
+            self.assertEqual(c.post("/sair").status_code, 302)
+            self.assertEqual(c.get("/api/products").status_code, 401)
+
+    def test_sem_senha_nao_pede_login(self):
+        self.assertEqual(self.client.get("/api/products").status_code, 200)
+        r = self.client.get("/login")
+        self.assertEqual(r.status_code, 302)
 
     def test_json_sem_nan(self):
         r = self.app_module._json({"a": float("nan"), "b": [float("inf"), 1.5], "c": np.float64(2.0)})

@@ -8,6 +8,7 @@ services:
     environment:
       DB_PATH: /data/market_analysis.db   # carteira e histórico ficam na pasta ./dados da VPS
       PORT: "8000"
+      COOKIE_SEGURO: "1"   # login salvo só trafega por HTTPS
     volumes:
       - ./dados:/data
     ports:

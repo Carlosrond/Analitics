@@ -6,6 +6,8 @@ venv/
 
 # Segredos (chaves de API e senha ficam só no seu computador / no Render)
 .env
+# Chave que assina o login salvo (criada sozinha ao lado do banco)
+.secret_key
 
 # Dados da VPS (carteira e histórico) - nunca versionar
 dados/

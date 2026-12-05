@@ -10,9 +10,13 @@ import json
 import math
 import hmac
 import sqlite3
+import time
+import hashlib
 import logging
-from datetime import datetime
-from flask import Flask, render_template, jsonify, request, Response, stream_with_context
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+from flask import (Flask, render_template, jsonify, request, Response, stream_with_context,
+                   session, redirect, url_for)
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
@@ -25,11 +29,46 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = Flask(__name__)
-app.config["SECRET_KEY"] = os.urandom(24)
-
 DB_PATH = os.getenv("DB_PATH") or os.path.join(os.path.dirname(__file__), "market_analysis.db")
 PORT = int(os.getenv("PORT", 5001))
+
+
+def _chave_sessao() -> bytes:
+    """Chave que assina o cookie de login. Precisa ser a mesma em todos os workers e
+    sobreviver a reinícios, senão o celular pede a senha de novo.
+    Usa SECRET_KEY do .env, se houver; senão cria uma vez o arquivo .secret_key ao lado do banco."""
+    do_env = os.getenv("SECRET_KEY", "").strip()
+    if do_env:
+        return do_env.encode()
+    caminho = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), ".secret_key")
+    try:
+        fd = os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(os.urandom(32))
+    except FileExistsError:
+        pass  # outro worker já criou: só lê
+    except OSError as e:
+        logger.warning("Não foi possível gravar %s (%s). O login vale só até o app reiniciar.", caminho, e)
+        return os.urandom(32)
+    for _ in range(20):  # espera o outro worker terminar de gravar
+        with open(caminho, "rb") as f:
+            chave = f.read()
+        if len(chave) >= 32:
+            return chave
+        time.sleep(0.05)
+    return chave
+
+
+app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=_chave_sessao(),
+    SESSION_COOKIE_NAME="analitics_sessao",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SEGURO", "") == "1",  # ligado na VPS/Render (HTTPS)
+    PERMANENT_SESSION_LIFETIME=timedelta(days=int(os.getenv("SESSAO_DIAS", "365"))),
+    SESSION_REFRESH_EACH_REQUEST=True,  # cada uso renova o prazo
+)
 
 # Produto padrão para análise agendada
 DEFAULT_PRODUCT = "cafe_conilon"
@@ -204,7 +243,7 @@ def get_next_run():
 @app.route("/")
 def index():
     from analyzer import PRODUCTS
-    return render_template("index.html", products=PRODUCTS)
+    return render_template("index.html", products=PRODUCTS, com_senha=bool(_senha_app()))
 
 
 @app.route("/api/products")
@@ -344,19 +383,73 @@ def api_scheduler_toggle():
 
 
 # ─────────────────────────────────────────────────────────────
-#  SENHA OPCIONAL (APP_PASSWORD)
+#  SENHA OPCIONAL (APP_PASSWORD) - login uma vez, o app lembra
 # ─────────────────────────────────────────────────────────────
+
+ROTAS_LIVRES = {"/healthz", "/login"}
+
+
+def _senha_app() -> str:
+    return os.getenv("APP_PASSWORD", "")
+
+
+def _marca_da_senha(senha: str) -> str:
+    """Guardada no cookie: se a APP_PASSWORD mudar, todos os aparelhos saem."""
+    return hmac.new(app.secret_key, b"senha:" + senha.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _senha_confere(digitada: str, senha: str) -> bool:
+    return bool(digitada) and hmac.compare_digest(digitada.encode(), senha.encode())
+
+
+def _destino_seguro(destino: str) -> str:
+    """Só volta para uma página deste app (evita redirecionar para outro site)."""
+    partes = urlsplit(destino or "")
+    if not destino or partes.scheme or partes.netloc or not destino.startswith("/") or destino.startswith("//"):
+        return "/"
+    return destino
+
 
 @app.before_request
 def require_password():
-    """Se APP_PASSWORD estiver definida, pede usuário/senha (HTTP Basic) em todas as páginas."""
-    senha = os.getenv("APP_PASSWORD", "")
-    if not senha or request.path == "/healthz":
+    """Se APP_PASSWORD estiver definida, exige login. Depois do login, um cookie
+    lembra o aparelho por SESSAO_DIAS (padrão 365), renovado a cada uso."""
+    senha = _senha_app()
+    if not senha or request.path in ROTAS_LIVRES:
         return None
-    auth = request.authorization
-    if auth and auth.password and hmac.compare_digest(auth.password.encode(), senha.encode()):
+    if session.get("auth") and hmac.compare_digest(session["auth"], _marca_da_senha(senha)):
         return None
-    return Response("Acesso restrito.", 401, {"WWW-Authenticate": 'Basic realm="Analitics"'})
+    auth = request.authorization  # compatível com scripts que mandam usuário/senha (HTTP Basic)
+    if auth and _senha_confere(auth.password or "", senha):
+        return None
+    session.clear()
+    if request.path.startswith("/api/"):
+        return jsonify({"erro": "Sua sessão expirou. Entre de novo.", "login": True}), 401
+    return redirect(url_for("login", proximo=request.full_path.rstrip("?")))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    senha = _senha_app()
+    proximo = _destino_seguro(request.values.get("proximo", "/"))
+    if not senha:
+        return redirect(proximo)
+    erro = None
+    if request.method == "POST":
+        if _senha_confere(request.form.get("senha", ""), senha):
+            session.clear()
+            session.permanent = True
+            session["auth"] = _marca_da_senha(senha)
+            return redirect(proximo)
+        time.sleep(1)  # freia quem tenta adivinhar a senha
+        erro = "Senha incorreta. Tente de novo."
+    return render_template("login.html", erro=erro, proximo=proximo), (401 if erro else 200)
+
+
+@app.route("/sair", methods=["POST"])
+def sair():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 @app.route("/healthz")
