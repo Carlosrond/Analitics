@@ -17,6 +17,10 @@ Se uma mudança afetar um indicador, confira um caso de entrada conhecido em `an
 
 Use `python -m py_compile app.py analyzer.py` para sintaxe e um cenário de execução isolado para verificar o comportamento alterado.
 
+**Publicação com Docker Compose.** Ao alterar a imagem, o Compose ou o Caddyfile, use uma instalação local isolada, com senha de teste e diretório de dados temporário. Confira `/healthz` e o estado saudável do contêiner. Pelo Caddy, verifique o redirecionamento HTTP para HTTPS (308) e o acesso à rota protegida sem senha (401) e com senha (200). Grave uma posição fictícia pela API, recrie os contêineres preservando a montagem `./dados:/data` e reabra a posição pela API para conferir quantidade e preço médio.
+
+Se mudar o proxy ou os parâmetros do Gunicorn usados pela análise IA, observe pela rota de streaming se a resposta chega em partes e alcança o final. Registre o ambiente e o trecho do fluxo que foi exercitado. [Configuração e evidência local da PR #4](https://github.com/Carlosrond/Analitics/pull/4).
+
 ## Registro na PR
 
 O check **Conferir evidências da PR** calcula uma assinatura do conteúdo alterado. Ao abrir a PR ele informa as linhas exigidas. Após a conferência real, preencha na descrição uma linha por resultado, fora de comentários HTML e blocos de código.
