@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+.env
+dados/
+__pycache__/
+*.pyc
+tests/
+market_analysis.db
+server.log
+*.bat
+=0.2.36

@@ -29,6 +29,60 @@ O app tem seis abas:
    ```
 5. Abra **http://localhost:5001** no navegador.
 
+## Publicar na sua VPS (acesso pelo celular, de qualquer lugar)
+
+O app roda em Docker, com **HTTPS automático** (Caddy + Let's Encrypt) e **senha**. A carteira fica na pasta `dados/` da VPS e sobrevive a atualizações.
+
+**Você precisa de:** uma VPS Linux (Ubuntu ou Debian) com as portas **80** e **443** liberadas, e acesso por SSH.
+
+1. **Instale o Docker na VPS** (uma vez só):
+   ```
+   curl -fsSL https://get.docker.com | sh
+   ```
+2. **Baixe o projeto:**
+   ```
+   git clone https://github.com/Carlosrond/Analitics.git
+   cd Analitics
+   ```
+   O repositório é privado: o Git vai pedir seu usuário do GitHub e um **token** (crie em GitHub → Settings → Developer settings → Personal access tokens) no lugar da senha.
+3. **Crie o arquivo de configuração:**
+   ```
+   cp .env.example .env
+   nano .env
+   ```
+   Preencha pelo menos:
+   - `APP_PASSWORD=` uma senha forte (o celular vai pedir).
+   - `DOMINIO=` o endereço do app. **Sem domínio próprio**, use o IP da VPS com sslip.io. Exemplo: se o IP é `203.0.113.10`, coloque `DOMINIO=analitics.203.0.113.10.sslip.io`. É grátis e o HTTPS é gerado sozinho.
+   - `ANTHROPIC_API_KEY=` e `CMC_API_KEY=`, se for usar.
+
+   Salve com Ctrl+O, Enter e Ctrl+X.
+4. **Suba o app:**
+   ```
+   docker compose up -d --build
+   ```
+5. **Abra no celular:** `https://analitics.203.0.113.10.sslip.io`, com o seu IP. O navegador pede usuário (qualquer um) e a senha do `.env`.
+6. **Vire um "app" na tela do celular:**
+   - Android (Chrome): menu ⋮ → **Adicionar à tela inicial**.
+   - iPhone (Safari): botão compartilhar → **Adicionar à Tela de Início**.
+
+**Para atualizar depois:**
+```
+cd Analitics && git pull && docker compose up -d --build
+```
+
+**Comandos úteis:**
+
+| Para… | Rode |
+|---|---|
+| ver se está no ar | `docker compose ps` (o app deve aparecer como `healthy`) |
+| ver o que está acontecendo | `docker compose logs -f app` |
+| fazer backup da carteira | copie a pasta `dados/` |
+
+**Se a VPS já usa as portas 80/443** (por exemplo, com nginx):
+1. No `.env`, coloque `DOMINIO=localhost`.
+2. Suba só o app com `docker compose up -d --build app`. Ele fica em `127.0.0.1:8000`.
+3. Aponte o seu nginx para esse endereço.
+
 ## Chave da CoinMarketCap (opcional)
 
 1. Crie uma conta grátis em https://pro.coinmarketcap.com (plano **Basic**).

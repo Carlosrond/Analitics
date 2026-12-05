@@ -19,6 +19,7 @@ EXPOSE 8000
 CMD gunicorn app:app \
     --bind 0.0.0.0:$PORT \
     --workers 2 \
-    --timeout 120 \
-    --worker-class sync \
+    --threads 4 \
+    --timeout 300 \
+    --worker-class gthread \
     --log-level info
