@@ -1217,6 +1217,7 @@ def analyze_portfolio(posicoes):
     linhas = []
     total = 0.0
     custo = 0.0
+    valor_com_custo = 0.0  # resultado só compara moedas com preço médio informado
     for p, an in zip(posicoes, analyses):
         preco = (quotes.get(p["id"]) or {}).get("preco") or an.get("preco")
         valor = preco * p["quantidade"] if preco else None
@@ -1225,6 +1226,7 @@ def analyze_portfolio(posicoes):
             total += valor
         if investido is not None and valor is not None:
             custo += investido
+            valor_com_custo += valor
         linhas.append({"posicao": p, "analise": an, "preco": preco, "valor": valor, "investido": investido})
 
     for l in linhas:
@@ -1242,8 +1244,8 @@ def analyze_portfolio(posicoes):
         "linhas": linhas,
         "totais": {
             "valor_usd": total, "valor_brl": total * usd_brl if usd_brl else None,
-            "investido_usd": custo, "resultado_usd": total - custo if custo else None,
-            "resultado_pct": (total / custo - 1) * 100 if custo else None,
+            "investido_usd": custo, "resultado_usd": valor_com_custo - custo if custo else None,
+            "resultado_pct": (valor_com_custo / custo - 1) * 100 if custo else None,
             "usd_brl": usd_brl,
         },
         "mercado": market,
