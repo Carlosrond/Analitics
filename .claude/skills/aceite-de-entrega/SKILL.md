@@ -21,6 +21,8 @@ Para alterações nos indicadores ou nas cotações da carteira cripto, confira 
 
 Ao mudar `projections`, confira o contrato de `faixas` no teste de regressão e na tela de análise. Com uma série sintética de preços variados, a faixa de 50% deve ficar dentro da de 80%, ambas centradas em escala logarítmica na mediana do prazo. No gráfico e no card, compare a mesma data e o mesmo horizonte. Exercite também uma série de 201 fechamentos idênticos: a carteira deve continuar permitindo consultar a análise do ativo quando a volatilidade é zero. [Casos identificados na revisão da PR #7](https://github.com/Carlosrond/Analitics/pull/7#discussion_r4811765545).
 
+Na simulação de 180 dias, use a mesma série sintética duas vezes. Confira que os caminhos se repetem, que o central termina junto à mediana da tabela e que os extremos terminam dentro da faixa de 80%. Na prévia, confira os valores ao tocar numa data futura. O quadro de halving é informativo e exclusivo do BTC. [Cenários e revisão de BTC e ETH na PR #8](https://github.com/Carlosrond/Analitics/pull/8).
+
 Para alterações nas posições, use um `DB_PATH` temporário. Crie uma posição fictícia, reabra e confronte o valor exibido com preço × quantidade. Edite e exclua a posição e confira o total restante. [Implementação e testes da carteira na PR #2](https://github.com/Carlosrond/Analitics/pull/2/files).
 
 Ao mudar o resumo da carteira, use duas posições com cotação, uma com preço médio conhecido e outra marcada como “não sei”. Ambas entram no patrimônio. Calcule o ganho ou a perda em dólares e em percentual usando apenas as posições que tenham cotação e custo conhecidos. Altere a quantidade da posição sem custo: o patrimônio deve mudar e o resultado deve permanecer igual.
