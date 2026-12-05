@@ -1,0 +1,38 @@
+# Sobe o Analitics na VPS com HTTPS automático.
+# Uso: preencha o .env (copie de .env.example) e rode:  docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_PATH: /data/market_analysis.db   # carteira e histórico ficam na pasta ./dados da VPS
+      PORT: "8000"
+    volumes:
+      - ./dados:/data
+    ports:
+      - "127.0.0.1:8000:8000"   # só acessível de dentro da VPS (útil se você já usa nginx)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?Defina DOMINIO no arquivo .env (veja .env.example)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

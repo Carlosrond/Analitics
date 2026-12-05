@@ -1,0 +1,8 @@
+# O Caddy pede e renova sozinho o certificado HTTPS (Let's Encrypt) para o domínio em DOMINIO.
+{$DOMINIO} {
+	encode gzip
+	reverse_proxy app:8000 {
+		# Entrega a análise com IA em tempo real (streaming)
+		flush_interval -1
+	}
+}

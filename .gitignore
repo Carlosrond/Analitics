@@ -6,3 +6,6 @@ venv/
 
 # Segredos (chaves de API e senha ficam só no seu computador / no Render)
 .env
+
+# Dados da VPS (carteira e histórico) - nunca versionar
+dados/
